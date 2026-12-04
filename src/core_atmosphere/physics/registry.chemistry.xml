@@ -33,27 +33,35 @@
 <!-- **************************************************************************************** -->
 
    <packages>
+
+<!-- JR st changed: config_ebb 0 -> no fire; config_ebb 1 dcycle 1 -> legacy mpas_smoke_retro; config_ebb 1 dcycle -1 legacy persistence; config_ebb 2 dcycle 1 -> mpas_smoke_retro s/f efs;config_ebb 2 dcycle -1 mpas_smoke_forecast → but release guard stops it; config_ebb 3 dcycle -1 mpas_smoke_forecast → mpas_smoke_forecast → but release guard stops it --> 	   
          <package name="mpas_anthro_pt_emis"
-                 active_when="config_anthro_scheme .ne. 'off' .and. config_anthro_pt_scheme .ne. 'off'"
+		 active_when="config_anthro_scheme .ne. 'off' .and. config_anthro_pt_scheme .ne. 'off'"
                  description="package for point source anthropogenic emissions"/>
+
          <package name="mpas_smoke_retro"
-                 active_when="config_ebb_dcycle .le. 1"
-                 description="package for forcasting emissions"/>
+                 active_when="config_smoke_scheme .ne. 'off' .and. config_ebb .ne. 0 .and. (config_ebb_dcycle .eq. 1 .or. (config_ebb_dcycle .eq. -1 .and. config_ebb .eq. 1))"
+                 description="Direct and classic biomass-burning emissions (config_ebb=1); active only when the smoke scheme is on"/>
+
          <package name="mpas_smoke_forecast"
-                 active_when="config_ebb_dcycle .gt. 1"
-                 description="package for forcasting emissions"/>
+                 active_when="config_smoke_scheme .ne. 'off' .and. config_ebb_dcycle .eq. -1 .and. (config_ebb .eq. 2 .or. config_ebb .eq. 3)"
+                 description="Forecast biomass-burning emissions (config_ebb=2/3, config_ebb_dcycle=-1); active only when the smoke scheme is on"/>
+
          <package name="mpas_smoke_online_emissions"
-                 active_when="config_calc_bb_emis_online"
-                 description="package for online bb emission calculation"/>
+                 active_when="config_smoke_scheme .ne. 'off' .and. (config_ebb .eq. 2 .or. config_ebb .eq. 3 .or. (config_ebb .eq. 1 .and. config_calc_bb_emis_online))"
+                 description="Online (FRE-based) biomass-burning emission calculation (config_ebb=2/3, or config_ebb=1 with config_calc_bb_emis_online); active only when the smoke scheme is on"/>
+
 	 <package name="mpas_smoke_fine"          
 		 active_when="config_smoke_scheme .ne. 'off' .or. config_rwc_scheme .ne. 'off'"
 		 description="parameterization of fine smoke"/>
+
 	 <package name="mpas_smoke_ultrafine"
-		 active when="config_ultrafine .and. (config_smoke_scheme .ne. 'off' .or. config_rwc_scheme .ne. 'off')"
+		 active_when="config_ultrafine .and. (config_smoke_scheme .ne. 'off' .or. config_rwc_scheme .ne. 'off')"
 		 description="parameterization of ultrafine smoke"/>
 	 <package name="mpas_smoke_coarse"
-		 active when="config_coarse .and. (config_smoke_scheme .ne. 'off' .or. config_rwc_scheme .ne. 'off')"
+		 active_when="config_coarse .and. (config_smoke_scheme .ne. 'off' .or. config_rwc_scheme .ne. 'off')"
 		 description="parameterization of coarse smoke"/>
+
 	 <package name="mpas_smoke_in"
 		 active_when="config_smoke_scheme .ne. 'off'"
 		 description="parameterization of basic wildfire simulation"/>
@@ -120,6 +128,9 @@
 	 <package name="mpas_so2_in"
 		 active_when="( (INDEX(config_extra_chemical_tracers,',so2,') .ne. 0) .or. (config_smoke_scheme .eq. 'simple_ravegas') .or. ( ANY( [ CHARACTER(len=20) :: 'simple_gas', 'simple_gasaero', 'acomp_gasaero' ] == TRIM(config_anthro_scheme) )))"
 		 description="parameterization of sulfur dioxide"/>
+	 <package name="mpas_nh3_in"
+		 active_when="( (INDEX(config_extra_chemical_tracers,',nh3,') .ne. 0) .or. (config_smoke_scheme .eq. 'simple_ravegas') .or. ( ANY( [ CHARACTER(len=20) :: 'simple_gas', 'simple_gasaero', 'acomp_gasaero' ] == TRIM(config_anthro_scheme) )))"
+		 description="parameterization of ammonia"/>
 	 <package name="mpas_methane_in"
 		 active_when="( (INDEX(config_extra_chemical_tracers,',ch4,') .ne. 0) .or. (config_methane_scheme .ne. 'off') ) .and. ((config_smoke_scheme .ne. 'off') .or. (config_anthro_scheme .ne. 'off'))"
 		 description="parameterization for methane forecast"/>
@@ -305,9 +316,15 @@
            description="Scaling factor for water vapor wildfire emissions"
            possible_values="Positive integer values"/>
       <nml_option name="config_ebb_dcycle" type="integer" default_value="0"
-           units="-"
-           description="Algorithm choice wildfire emission forecast"
-           possible_values="Positive integer values"/>
+	   units="-"
+	   description="Algorithm choice wildfire emission: 0 no fire,1 direct/same-day, -1 forecast"
+	   possible_values="-1,0,1"/>   <!-- JR updated -->
+<!-- JR st: new config_ebb option added -->
+      <nml_option name="config_ebb" type="integer" default_value="0"
+	   units="-"
+           description="Wildfire emissions method: 0 off, 1 legacy, 2 online FRE research method, 3 reserved"
+	   possible_values="0,1,2,3"/>
+<!-- JR end -->	      
       <nml_option name="add_fire_heat_flux" type="logical" default_value="false" in_defaults="false"
            units="-"
            description="Logical flag to turn on/off fire heat flux to the atmosphere"
@@ -535,9 +552,6 @@
          immutable="true"
          in_defaults="false">
          
-         <var name="efs_smold"/> 
-         <var name="efs_rsmold"/> 
-         <var name="efs_flam"/> 
          <var name="ecoregion_ID"/>
       </stream>
 
@@ -623,7 +637,7 @@
       <stream name="bb_pt_stack_group_input"
          type="input"
          filename_template="bb_pt.stack_groups.init.nc"
-         input_interval="intial_only"
+         input_interval="initial_only"
          immutable="true"
          in_defaults="false">
          <var_array name="e_bb_stack_groups_in"/>
@@ -763,23 +777,23 @@
               description="fine ammonium aerosol"
               packages="mpas_sna_in"/>
 
-         <var name="so2" array_group="chemistry" units="mol mol^{-1}"
+         <var name="so2" array_group="chemistry" units="ppmv"
               description="sulfur dioxide"
               packages="mpas_sna_in;mpas_so2_in"/>
 
-         <var name="nh3" array_group="chemistry" units="mol mol^{-1}"
+         <var name="nh3" array_group="chemistry" units="ppmv"
               description="ammonia"
-              packages="mpas_sna_in"/>
+              packages="mpas_sna_in;mpas_nh3_in"/>
 
-         <var name="co" array_group="chemistry" units="mol mol^{-1}"
+         <var name="co" array_group="chemistry" units="ppmv"
               description="carbon monoxide"
               packages="mpas_co_in"/>
 
-         <var name="nox" array_group="chemistry" units="mol mol^{-1}"
+         <var name="nox" array_group="chemistry" units="ppmv"
               description="nitrogen oxides"
-              packages="mpas_nox_in"/>
+              packages="mpas_sna_in;mpas_nox_in"/>
 
-         <var name="ch4" array_group="chemistry" units="mol mol^{-1}"
+         <var name="ch4" array_group="chemistry" units="ppmv"
               description="methane"
               packages="mpas_methane_in"/>
 
@@ -799,15 +813,15 @@
               description="biogenic SOA"
               packages="mpas_soa_simple_voc_in"/>
 
-         <var name="antvoc" array_group="chemistry" units="mol mol^{-1}"
+         <var name="antvoc" array_group="chemistry" units="ppmv"
               description="anthropogenic VOC"
               packages="mpas_soa_simple_voc_in"/>
 
-         <var name="biovoc" array_group="chemistry" units="mol mol^{-1}"
+         <var name="biovoc" array_group="chemistry" units="ppmv"
               description="biogenic VOC"
               packages="mpas_soa_simple_voc_in"/>
 
-         <var name="bbvoc" array_group="chemistry" units="mol mol^{-1}"
+         <var name="bbvoc" array_group="chemistry" units="ppmv"
               description="biomass burning VOC"
               packages="mpas_soa_simple_voc_in"/>
 
@@ -846,13 +860,13 @@
               packages="mpas_co_in"/>
          <var name="e_bb_in_nox" name_in_code="e_bb_in_nox" array_group="bb_in_tracers" units="mol m^{-2} s^{-1}"
               description="input biomass burning NOx emissions"
-              packages="mpas_nox_in"/>
+              packages="mpas_nox_in;mpas_sna_in"/>
          <var name="e_bb_in_so2" name_in_code="e_bb_in_so2" array_group="bb_in_tracers" units="mol m^{-2} s^{-1}"
               description="input biomass burning SO2 emissions"
               packages="mpas_so2_in;mpas_sna_in"/>
          <var name="e_bb_in_nh3" name_in_code="e_bb_in_nh3" array_group="bb_in_tracers" units="mol m^{-2} s^{-1}"
               description="input biomass burning NH3 emissions"
-              packages="mpas_so2_in;mpas_sna_in"/>
+              packages="mpas_nh3_in;mpas_sna_in"/>
          <var name="e_bb_in_voc" name_in_code="e_bb_in_voc" array_group="bb_in_tracers" units="mol m^{-2} s^{-1}"
               description="input biomass burning VOC emissions"
               packages="mpas_soa_simple_voc_in"/>
@@ -903,14 +917,16 @@
            description="MPAS rank for the wildfire"
            packages="mpas_smoke_in" />
       <var_array name="e_bb_stack_groups_in" type="real" dimensions="nbb_pt" packages="mpas_smoke_in">
-         <var name="BBLT" name_in_code="BBLT" array_group="bb_in_stack" units="degrees"
+	 <var name="BBLT" name_in_code="BBLT" array_group="bb_in_stack" units="degrees"
               description="Latitude of the point source"/>
          <var name="BBLG" name_in_code="BBLG" array_group="bb_in_stack" units="degrees"
-              description="Longitude of the point source"/>
-         <var name="fire_type_in" type="integer" array_group="bb_in_stack" units="-"
+		 description="Longitude of the point source"/> 
+         <!-- JR st -> mixes an integer constituent into a real var-array, model crash-->		 
+	 <!-- <var name="fire_type_in" type="integer" array_group="bb_in_stack" units="-"
               description="type of fire"
-              packages="mpas_smoke_in"/>
-      </var_array>
+	 packages="mpas_smoke_in"/> -->
+         <!-- JR ends -->
+          </var_array>
       <var name="ecoregion_ID" type="integer" dimensions="nCells" units="-"
            description="ecoregion ID"
            packages="mpas_smoke_online_emissions"/>
@@ -1099,7 +1115,7 @@
               packages="mpas_co_in"/>
          <var name="e_bb_out_nh3" name_in_code="e_bb_out_nh3" array_group="bb_out_tracers" units="mol m^{-2} s^{-1}"
               description="output biomass burning ammonia (NH3) emissions"
-              packages="mpas_sna_in"/>
+              packages="mpas_nh3_in"/>
          <var name="e_bb_out_so2" name_in_code="e_bb_out_so2" array_group="bb_out_tracers" units="mol m^{-2} s^{-1}"
               description="output biomass burning ammonia (SO2) emissions"
               packages="mpas_sna_in;mpas_so2_in"/>
@@ -1144,7 +1160,7 @@
               packages="mpas_sna_in"/>
          <var name="e_ant_out_nh3" name_in_code="e_ant_out_nh3" array_group="ant_out_gases" units="mol m^{-2} s^{-1}"
               description="ouput anthropogenic fine ammonia (NH3) emissions"
-              packages="mpas_sna_in"/>
+              packages="mpas_sna_in;mpas_nh3_in"/>
          <var name="e_ant_out_so2" name_in_code="e_ant_out_so2" array_group="ant_out_gases" units="mol m^{-2} s^{-1}"
               description="ouput anthropogenic fine nitrate (NO3) emissions"
               packages="mpas_sna_in;mpas_so2_in"/>
@@ -1451,13 +1467,13 @@
                packages="mpas_co_in"/>
           <var name="tend_nox" name_in_code="nox" array_group="chemistry" units="mol m^{-3} s^{-1}"
                description="Tendency of NOx mass per unit volume divided by d(zeta)/dz"
-               packages="mpas_nox_in"/>
+               packages="mpas_nox_in;mpas_sna_in"/>
           <var name="tend_so2" name_in_code="so2" array_group="chemistry" units="mol m^{-3} s^{-1}"
                description="Tendency of SO2 mass per unit volume divided by d(zeta)/dz"
                packages="mpas_so2_in;mpas_sna_in"/>
           <var name="tend_nh3" name_in_code="nh3" array_group="chemistry" units="mol m^{-3} s^{-1}"
                description="Tendency of ammonia mass per unit volume divided by d(zeta)/dz"
-               packages="mpas_sna_in"/>
+               packages="mpas_nh3_in;mpas_sna_in"/>
           <var name="tend_ISOP" name_in_code="ISOP" array_group="chemistry" units="mol m^{-3} s^{-1}"
                description="Tendency of biogenic isoprene mass per unit volume divided by d(zeta)/dz"
                packages="speciated_biogenic_primary"/>
@@ -1551,11 +1567,11 @@
               description="Lateral boundary tendency of ch4 mixing ratio"/>
          <var name="lbc_co" name_in_code="co" array_group="chemistry"  packages="mpas_co_in" units="mol mol^{-1} s^{-1}"
               description="Lateral boundary tendency of CO mixing ratio"/>
-         <var name="lbc_nox" name_in_code="nox" array_group="chemistry"  packages="mpas_nox_in" units="mol mol^{-1} s^{-1}"
+         <var name="lbc_nox" name_in_code="nox" array_group="chemistry"  packages="mpas_nox_in;mpas_sna_in" units="mol mol^{-1} s^{-1}"
               description="Lateral boundary tendency of NOx mixing ratio"/>
          <var name="lbc_so2" name_in_code="so2" array_group="chemistry"  packages="mpas_so2_in;mpas_sna_in" units="mol mol^{-1} s^{-1}"
 	      description="Lateral boundary tendency of SO2 mixing ratio"/>
-	 <var name="lbc_nh3" name_in_code="nh3" array_group="chemistry" packages="mpas_sna_in" units="mol mol^{-1} s^{-1}"
+	 <var name="lbc_nh3" name_in_code="nh3" array_group="chemistry" packages="mpas_nh3_in;mpas_sna_in" units="mol mol^{-1} s^{-1}"
    	      description="Lateral boundary tendency of ammonia"/>
 	 <var name="lbc_so4_a_fine" name_in_code="so4_a_fine" array_group="chemistry" packages="mpas_sna_in" units="kg kg^{-1} s^{-1}"
               description="Lateral boundary tendency of fine sulfate aerosol"/>
